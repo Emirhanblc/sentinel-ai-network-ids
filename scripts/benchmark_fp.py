@@ -23,13 +23,12 @@ from src.detection import (  # noqa: E402
     FPMitigationConfig,
     SlidingWindowTracker,
     is_benign,
-    is_local_discovery,
     triage_prediction,
 )
 from src.detection.fallback import FallbackTrafficModel  # noqa: E402
 from src.detection.features import MODEL_FEATURES  # noqa: E402
 
-REAL_SAMPLE = ROOT / "data" / "samples" / "real_benign_sample.jsonl"
+CAPTURE_SAMPLE = ROOT / "data" / "samples" / "real_benign_sample.jsonl"
 BUILTIN_SAMPLE = ROOT / "data" / "samples" / "sample_benign_baseline.jsonl"
 REPORT_PATH = ROOT / "docs" / "reports" / "fp_analysis_report.md"
 MODEL_PATH = ROOT / "models" / "model.pkl"
@@ -97,24 +96,44 @@ def _predict_batch(
     return predictions
 
 
-def _baseline_root_cause(record: dict[str, Any], label: str) -> str:
-    if is_local_discovery(record):
-        return "local_multicast_or_broadcast_discovery"
-    if label in {"DDoS", "Port Scan"}:
-        return "transient_single_packet_spike"
-    return "other_model_confusion"
+def _observed_at(record: dict[str, Any], fallback: float) -> float:
+    raw = record.get("timestamp")
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            pass
+    return float(fallback)
 
 
-def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
+def _resolve_dataset(dataset: Path | None) -> Path:
+    if dataset is not None:
+        path = dataset if dataset.is_absolute() else ROOT / dataset
+        if not path.is_file():
+            raise FileNotFoundError(f"Dataset not found: {path}")
+        return path
+    if not BUILTIN_SAMPLE.is_file():
+        raise FileNotFoundError(
+            f"Tracked baseline dataset missing: {BUILTIN_SAMPLE}. "
+            "Pass --dataset to evaluate a custom capture."
+        )
+    return BUILTIN_SAMPLE
+
+
+def evaluate(
+    max_samples: int = DEFAULT_MAX_SAMPLES,
+    *,
+    dataset: Path | None = None,
+    report_path: Path | None = None,
+) -> dict[str, Any]:
     if max_samples <= 0:
         raise ValueError("max_samples must be positive")
-    sample_path = REAL_SAMPLE if REAL_SAMPLE.is_file() else BUILTIN_SAMPLE
+    sample_path = _resolve_dataset(dataset)
+    output_path = report_path if report_path is not None else REPORT_PATH
     _progress(f"Loading up to {max_samples} benign records from {sample_path.name}...")
     benign_records = _read_jsonl(sample_path, max_samples)
-    if not benign_records and sample_path == REAL_SAMPLE:
-        sample_path = BUILTIN_SAMPLE
-        _progress(f"Real sample is empty; falling back to {sample_path.name}.")
-        benign_records = _read_jsonl(sample_path, max_samples)
+    if not benign_records:
+        raise ValueError(f"No benign records found in {sample_path}")
     _progress(f"Loaded {len(benign_records)} benign records.")
 
     _progress("Loading model...")
@@ -143,9 +162,10 @@ def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
         1,
     ):
         label, confidence = prediction
-        if not is_benign(label):
+        # Raw ML: every non-benign predict() output BEFORE threshold/filter/window.
+        raw_fp = not is_benign(label)
+        if raw_fp:
             baseline_fp += 1
-            baseline_causes[_baseline_root_cause(record, label)] += 1
         triage = triage_prediction(
             label,
             confidence,
@@ -153,10 +173,12 @@ def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
             packet=record,
             tracker=tracker,
             config=config,
-            observed_at=float(index - 1),
+            observed_at=_observed_at(record, float(index - 1)),
         )
         mitigated_outcomes[triage.triage_reason] += 1
-        if triage.alert_status == "confirmed" and not is_benign(label):
+        if raw_fp:
+            baseline_causes[triage.triage_reason] += 1
+        if triage.alert_status == "confirmed":
             mitigated_fp += 1
         if index % PROGRESS_INTERVAL == 0 or index == len(benign_records):
             _progress(f"Triaged benign records: {index}/{len(benign_records)}")
@@ -176,7 +198,7 @@ def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
             packet=record,
             tracker=tracker,
             config=config,
-            observed_at=float(index),
+            observed_at=_observed_at(record, float(index)),
         )
         result["mitigated"] |= triage.alert_status == "confirmed" and label == scenario
     _progress(f"Triaged {len(attacks)} synthetic attack records.")
@@ -186,7 +208,9 @@ def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
     after_fpr = (mitigated_fp / total * 100.0) if total else 0.0
     reduction = ((before_fpr - after_fpr) / before_fpr * 100.0) if before_fpr else 0.0
     metrics = {
-        "sample_path": sample_path.relative_to(ROOT).as_posix(),
+        "sample_path": sample_path.relative_to(ROOT).as_posix()
+        if sample_path.is_relative_to(ROOT)
+        else sample_path.as_posix(),
         "model": model_description,
         "total_benign": total,
         "baseline_fp": baseline_fp,
@@ -199,10 +223,10 @@ def evaluate(max_samples: int = DEFAULT_MAX_SAMPLES) -> dict[str, Any]:
         "attacks": attack_results,
     }
     report = _format_report(metrics)
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(report, encoding="utf-8")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(report, encoding="utf-8")
     print(report)
-    print(f"\nReport written to {REPORT_PATH}")
+    print(f"\nReport written to {output_path}")
     return metrics
 
 
@@ -227,7 +251,9 @@ def _format_report(metrics: dict[str, Any]) -> str:
         "",
         "## False Positive Root Causes",
         "",
-        "| Raw ML root cause | Events |",
+        "Raw ML false positives grouped by the v2.0 `triage_reason` that handled them.",
+        "",
+        "| `triage_reason` | Events |",
         "|---|---:|",
     ]
     lines.extend(
@@ -302,11 +328,11 @@ def capture(seconds: int, iface: str | None) -> int:
         lfilter=lambda packet: packet.haslayer(IP)
         and (packet.haslayer(TCP) or packet.haslayer(UDP)),
     )
-    REAL_SAMPLE.parent.mkdir(parents=True, exist_ok=True)
-    with REAL_SAMPLE.open("w", encoding="utf-8", newline="\n") as stream:
+    CAPTURE_SAMPLE.parent.mkdir(parents=True, exist_ok=True)
+    with CAPTURE_SAMPLE.open("w", encoding="utf-8", newline="\n") as stream:
         for record in records:
             stream.write(json.dumps(record, separators=(",", ":")) + "\n")
-    print(f"Captured {len(records)} anonymized records to {REAL_SAMPLE}")
+    print(f"Captured {len(records)} anonymized records to {CAPTURE_SAMPLE}")
     return len(records)
 
 
@@ -316,6 +342,14 @@ def parse_args() -> argparse.Namespace:
     modes.add_argument("--capture-seconds", type=int, metavar="N")
     modes.add_argument("--evaluate", action="store_true")
     parser.add_argument("--iface", help="Optional Scapy interface for capture mode")
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        help=(
+            "Optional JSONL capture to evaluate instead of the tracked baseline "
+            f"({BUILTIN_SAMPLE.relative_to(ROOT).as_posix()})"
+        ),
+    )
     parser.add_argument(
         "--max-samples",
         type=int,
@@ -327,13 +361,15 @@ def parse_args() -> argparse.Namespace:
         parser.error("--capture-seconds must be positive")
     if args.max_samples <= 0:
         parser.error("--max-samples must be positive")
+    if args.dataset is not None and args.capture_seconds is not None:
+        parser.error("--dataset is only valid with --evaluate")
     return args
 
 
 def main() -> int:
     args = parse_args()
     if args.evaluate:
-        evaluate(args.max_samples)
+        evaluate(args.max_samples, dataset=args.dataset)
     else:
         capture(args.capture_seconds, args.iface)
     return 0

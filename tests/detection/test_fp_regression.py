@@ -158,11 +158,19 @@ def test_tracker_reset_removes_corroboration_state(policy: FPMitigationConfig) -
     assert result.triage_reason == "transient_spike_uncorroborated"
 
 
-def test_benchmark_runs_and_writes_valid_metrics() -> None:
-    metrics = evaluate(max_samples=3)
+def test_benchmark_runs_and_writes_valid_metrics(tmp_path: Path) -> None:
+    report_path = tmp_path / "fp_analysis_report.md"
+    original_report = REPORT_PATH.read_text(encoding="utf-8") if REPORT_PATH.is_file() else None
 
-    assert metrics["total_benign"] == 3
+    metrics = evaluate(report_path=report_path)
+
+    assert metrics["total_benign"] >= 150
+    assert metrics["baseline_fp"] > 0
     assert 0 <= metrics["mitigated_fp"] <= metrics["baseline_fp"]
     assert 0.0 <= metrics["after_fpr"] <= metrics["before_fpr"] <= 100.0
+    assert metrics["baseline_causes"]
     assert all(result["mitigated"] for result in metrics["attacks"].values())
-    assert Path(REPORT_PATH).is_file()
+    assert report_path.is_file()
+    assert "`triage_reason`" in report_path.read_text(encoding="utf-8")
+    if original_report is not None:
+        assert REPORT_PATH.read_text(encoding="utf-8") == original_report

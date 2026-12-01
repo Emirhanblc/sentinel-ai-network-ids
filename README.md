@@ -207,14 +207,14 @@ Bu değerler canlı paket başarımı değildir. Eğitim tamamlanmış CICIDS201
 
 ### Before vs. After yanlış pozitif benchmark'ı
 
-[`docs/reports/fp_analysis_report.md`](docs/reports/fp_analysis_report.md) içindeki yeniden üretilebilir rapor (`python scripts/benchmark_fp.py --evaluate`) şu doğrulanmış sonucu içerir:
+[`docs/reports/fp_analysis_report.md`](docs/reports/fp_analysis_report.md) içindeki yeniden üretilebilir rapor (`python scripts/benchmark_fp.py --evaluate`, veri kümesi: `data/samples/sample_benign_baseline.jsonl`) şu doğrulanmış sonucu içerir:
 
 | Metrik | Raw ML | Sentinel AI v2.0 Triage |
 | --- | ---: | ---: |
-| Benign olay | 3 | 3 |
-| Doğrulanmış yanlış pozitif | 0 | 0 |
-| FPR | 0.00% | 0.00% |
-| FPR azalması | — | 0.00% |
+| Benign olay | 165 | 165 |
+| Doğrulanmış yanlış pozitif | 36 | 0 |
+| FPR | 21.82% | 0.00% |
+| FPR azalması | — | 100.00% |
 
 | Saldırı senaryosu | Raw ML recall | Sentinel AI v2.0 Triage recall |
 | --- | ---: | ---: |
@@ -222,14 +222,14 @@ Bu değerler canlı paket başarımı değildir. Eğitim tamamlanmış CICIDS201
 | Port Scan | 100.00% | 100.00% |
 | Brute Force | 100.00% | 100.00% |
 
-Bu küçük regresyon örneğinde ham model zaten sıfır doğrulanmış yanlış pozitif ürettiği için `0.00%` azalma, triyajın etkisizliğini değil ölçülebilir bir başlangıç FP'si bulunmadığını ifade eder. Sonuç genellenebilir üretim FPR iddiası değildir; daha geniş ve yerel etiketli benign veriyle tekrar ölçülmelidir.
+Ham modelin 36 yanlış pozitifinin tamamı triyajda elendi (`transient_spike_uncorroborated`: 19, `low_confidence_below_threshold`: 17). Sonuç izlenebilir bir baseline ölçümüdür; genellenebilir üretim FPR iddiası değildir ve yerel etiketli yakalamalarla (`--dataset`) tekrar ölçülmelidir.
 
 ## Mühendislik Vaka Çalışması: False Positive Root Cause Analysis
 
-1. **Observation (Symptom)** — Canlı trafik kök neden çalışmasında izole outbound HTTP/80 CDN burst'ü ile mDNS (`UDP/5353`) ve SSDP (`UDP/1900`) yerel multicast keşfi, DDoS/anomali adayları için riskli örüntüler olarak belirlendi. Bu örnekler `data/samples/sample_benign_baseline.jsonl` ve `tests/detection/test_fp_regression.py` içinde yeniden üretilebilir. Güncel üç olaylık benchmark bunları doğrulanmış FP olarak saymamıştır.
+1. **Observation (Symptom)** — Canlı trafik kök neden çalışmasında izole outbound HTTP/80 CDN burst'ü ile mDNS (`UDP/5353`) ve SSDP (`UDP/1900`) yerel multicast keşfi, DDoS/anomali adayları için riskli örüntüler olarak belirlendi. Bu örnekler `data/samples/sample_benign_baseline.jsonl` ve `tests/detection/test_fp_regression.py` içinde yeniden üretilebilir. Baseline üzerinde ham model 36/165 FP üretir; v2.0 triyaj doğrulanmış FP'yi 0/165'e indirir.
 2. **Root Cause** — CICIDS2017 laboratuvar akış özetleri ile modern host trafiğinin dağılımı ve özellik semantiği aynı değildir. Ayrıca tek paketteki yüksek `send_rate`, zamansal teyit olmadan kısa CDN burst'ünü saldırı gibi gösterebilir.
 3. **Engineering Fix** — mDNS/SSDP için dar kapsamlı filtre olayları sessizce silmez; `suppressed_fp` ve açık `benign_local_multicast_noise` gerekçesi üretir. Güven eşiği düşük skoru `needs_review` durumuna indirger. DDoS için isabet sayısı, port taraması için farklı hedef port sayısı kayan pencerede teyit edilir.
-4. **Verification & Regression Lock** — Güncel raporda 3 benign olayda Raw ML ve v2.0 için `0/3` doğrulanmış FP (`0.00% FPR`) ve DDoS/Port Scan/Brute Force senaryolarının her birinde `%100.00` recall vardır. İzole HTTP burst'ü, mDNS/SSDP bastırma gerekçeleri, gerçek saldırı teyidi ve tracker reset davranışı [`tests/detection/test_fp_regression.py`](tests/detection/test_fp_regression.py) ile kilitlenmiş ve [GitHub Actions CI](.github/workflows/ci.yml) içinde çalıştırılmıştır.
+4. **Verification & Regression Lock** — Güncel raporda 165 benign olayda Raw ML `36/165` FP (`21.82% FPR`), v2.0 triyaj `0/165` doğrulanmış FP (`0.00% FPR`, `%100.00` azalma) ve DDoS/Port Scan/Brute Force senaryolarının her birinde `%100.00` recall vardır. İzole HTTP burst'ü, mDNS/SSDP bastırma gerekçeleri, gerçek saldırı teyidi ve tracker reset davranışı [`tests/detection/test_fp_regression.py`](tests/detection/test_fp_regression.py) ile kilitlenmiş ve [GitHub Actions CI](.github/workflows/ci.yml) içinde çalıştırılmıştır.
 
 ## Bilinen Sınırlamalar ve Mühendislik Trade-off'ları
 

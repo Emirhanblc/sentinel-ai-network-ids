@@ -2,7 +2,7 @@
 
 Generated reproducibly by `python scripts/benchmark_fp.py --evaluate`.
 
-- Benign dataset: `data/samples/real_benign_sample.jsonl`
+- Benign dataset: `data/samples/sample_benign_baseline.jsonl`
 - Model: trained artifact `models/model.pkl`
 - Confidence threshold: 0.80
 
@@ -10,21 +10,27 @@ Generated reproducibly by `python scripts/benchmark_fp.py --evaluate`.
 
 | Metric | Raw ML | ML + Triage |
 |---|---:|---:|
-| Total benign traffic events | 3 | 3 |
-| Confirmed false positives | 0 | 0 |
-| False positive rate | 0.00% | 0.00% |
-| FPR reduction | - | 0.00% |
+| Total benign traffic events | 165 | 165 |
+| Confirmed false positives | 36 | 0 |
+| False positive rate | 21.82% | 0.00% |
+| FPR reduction | - | 100.00% |
 
 ## False Positive Root Causes
 
-| Raw ML root cause | Events |
+Raw ML false positives grouped by the v2.0 `triage_reason` that handled them.
+
+| `triage_reason` | Events |
 |---|---:|
+| `low_confidence_below_threshold` | 17 |
+| `transient_spike_uncorroborated` | 19 |
 
 ## Mitigated Triage Outcomes
 
 | `triage_reason` | Events |
 |---|---:|
-| `model_classified_benign` | 3 |
+| `low_confidence_below_threshold` | 17 |
+| `model_classified_benign` | 129 |
+| `transient_spike_uncorroborated` | 19 |
 
 ## Attack Scenario Detection Recall
 
