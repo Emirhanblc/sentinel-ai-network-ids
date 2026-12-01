@@ -20,9 +20,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Lint
-        run: ruff check src ui data tests simulator docker-entrypoint.py
+        run: ruff check src ui data tests simulator scripts docker-entrypoint.py
       - name: Run tests
         run: pytest -v
+      - name: Run false-positive benchmark
+        run: python scripts/benchmark_fp.py --evaluate
 
   docker-smoke-test:
     runs-on: ubuntu-latest
@@ -58,7 +60,7 @@ jobs:
       - name: Verify SIEM output
         run: |
           curl --silent --fail http://127.0.0.1:8000/siem/export >/tmp/siem-export.json
-          python -c "import json; assert len(json.load(open('/tmp/siem-export.json'))) > 0"
+          python -c "import json; rows=json.load(open('/tmp/siem-export.json')); assert rows; assert any(row['event']['outcome'] == 'confirmed' for row in rows); assert all(row['sentinel'].get('triage_reason') for row in rows)"
           test -s logs/siem_alerts.jsonl
       - name: Dump logs on failure
         if: failure()

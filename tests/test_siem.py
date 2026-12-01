@@ -9,6 +9,7 @@ def test_siem_jsonl_writer_produces_valid_ecs_line(tmp_path) -> None:
         predicted_class="DDoS",
         severity="critical",
         alert_status="confirmed",
+        triage_reason="confirmed_ml_and_behavior",
         src_ip="10.0.0.8",
         src_port=54321,
         dst_ip="10.0.0.10",
@@ -42,4 +43,5 @@ def test_siem_jsonl_writer_produces_valid_ecs_line(tmp_path) -> None:
         "confidence": 0.9423,
         "threshold": 0.8,
         "model_version": "v2.0",
+        "triage_reason": "confirmed_ml_and_behavior",
     }

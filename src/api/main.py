@@ -7,6 +7,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 from typing import Annotated, Literal
 
 import joblib
@@ -19,6 +20,8 @@ from src.api.database import Base, SessionLocal, engine
 from src.api.models import Alert, Traffic
 from src.api.schemas import AlertResponse, PacketFeatures, PredictionResponse, TrafficResponse
 from src.detection import (
+    FPMitigationConfig,
+    SlidingWindowTracker,
     is_benign,
     mitre_for_label,
     prediction_confidence,
@@ -42,11 +45,14 @@ def _confidence_threshold() -> float:
 
 
 ALERT_CONFIDENCE_THRESHOLD = _confidence_threshold()
+FP_MITIGATION_CONFIG = FPMitigationConfig.from_env()
+TRIAGE_TRACKER = SlidingWindowTracker(FP_MITIGATION_CONFIG.window_seconds)
 
 _ALERT_COLUMN_MIGRATIONS = {
     "confidence": "DOUBLE PRECISION NOT NULL DEFAULT 1.0",
     "severity": "VARCHAR(16) NOT NULL DEFAULT 'medium'",
     "alert_status": "VARCHAR(16) NOT NULL DEFAULT 'confirmed'",
+    "triage_reason": "VARCHAR(64) NOT NULL DEFAULT 'legacy_unclassified'",
     "mitre_tactic": "VARCHAR(32)",
     "mitre_technique_id": "VARCHAR(16)",
     "mitre_technique_name": "VARCHAR(128)",
@@ -94,6 +100,7 @@ async def lifespan(app: FastAPI):
     app.state.model = None
     app.state.model_mode = "unavailable"
     app.state.model_error = None
+    TRIAGE_TRACKER.reset()
     try:
         app.state.model = joblib.load(MODEL_PATH)
         app.state.model_mode = "trained"
@@ -151,7 +158,15 @@ def predict(packet: PacketFeatures, session: Session = Depends(get_session)) -> 
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Model çıkarımı başarısız.") from exc
     mapping = mitre_for_label(label)
-    triage = triage_prediction(label, confidence, ALERT_CONFIDENCE_THRESHOLD)
+    triage = triage_prediction(
+        label,
+        confidence,
+        ALERT_CONFIDENCE_THRESHOLD,
+        packet=packet,
+        tracker=TRIAGE_TRACKER,
+        config=FP_MITIGATION_CONFIG,
+        observed_at=monotonic(),
+    )
     verdict: Literal["Temiz", "Tehdit"] = "Temiz" if is_benign(label) else "Tehdit"
     traffic = Traffic(
         captured_at=packet.timestamp,
@@ -182,6 +197,7 @@ def predict(packet: PacketFeatures, session: Session = Depends(get_session)) -> 
                     confidence=confidence,
                     severity=triage.severity,
                     alert_status=triage.alert_status,
+                    triage_reason=triage.triage_reason,
                     mitre_tactic=mapping.tactic,
                     mitre_technique_id=mapping.technique_id,
                     mitre_technique_name=mapping.technique_name,
@@ -197,6 +213,7 @@ def predict(packet: PacketFeatures, session: Session = Depends(get_session)) -> 
             predicted_class=label,
             severity=triage.severity,
             alert_status=triage.alert_status,
+            triage_reason=triage.triage_reason,
             src_ip=str(packet.src_ip),
             src_port=packet.src_port,
             dst_ip=str(packet.dst_ip),
@@ -221,6 +238,7 @@ def predict(packet: PacketFeatures, session: Session = Depends(get_session)) -> 
         confidence=confidence,
         severity=triage.severity,
         alert_status=triage.alert_status,
+        triage_reason=triage.triage_reason,
         mitre_tactic=mapping.tactic,
         mitre_technique_id=mapping.technique_id,
         mitre_technique_name=mapping.technique_name,
@@ -269,6 +287,7 @@ def siem_export(
             predicted_class=alert.label,
             severity=alert.severity,
             alert_status=alert.alert_status,
+            triage_reason=alert.triage_reason,
             src_ip=alert.src_ip,
             src_port=traffic.src_port,
             dst_ip=alert.dst_ip,

@@ -76,16 +76,22 @@ def test_invalid_request_is_422_and_not_stored(client: TestClient) -> None:
 
 def test_threat_creates_traffic_and_alert(client: TestClient) -> None:
     app.state.model = DummyModel("Port Scan")
-    response = client.post("/predict", json=packet())
+    responses = []
+    for dst_port in (7, 10, 15):
+        payload = packet()
+        payload["dst_port"] = dst_port
+        responses.append(client.post("/predict", json=payload))
+    response = responses[-1]
 
     assert response.status_code == 200
     assert response.json()["verdict"] == "Tehdit"
     assert response.json()["confidence"] == 1.0
     assert response.json()["severity"] == "medium"
     assert response.json()["alert_status"] == "confirmed"
+    assert response.json()["triage_reason"] == "confirmed_ml_and_behavior"
     assert response.json()["mitre_technique_id"] == "T1046"
-    assert len(client.get("/traffic").json()) == 1
-    assert len(client.get("/alerts").json()) == 1
+    assert len(client.get("/traffic").json()) == 3
+    assert len(client.get("/alerts").json()) == 3
     exported = client.get("/siem/export").json()
     assert exported[0]["event"]["action"] == "Port Scan"
     assert exported[0]["network"]["transport"] == "tcp"
@@ -93,6 +99,7 @@ def test_threat_creates_traffic_and_alert(client: TestClient) -> None:
     written = json.loads(lines[-1])
     assert written["event"]["kind"] == "alert"
     assert written["threat"]["technique"]["id"] == "T1046"
+    assert written["sentinel"]["triage_reason"] == "confirmed_ml_and_behavior"
 
 
 def test_low_confidence_threat_needs_review(client: TestClient) -> None:
@@ -103,6 +110,7 @@ def test_low_confidence_threat_needs_review(client: TestClient) -> None:
     assert response.json()["confidence"] == 0.72
     assert response.json()["severity"] == "low"
     assert response.json()["alert_status"] == "needs_review"
+    assert response.json()["triage_reason"] == "low_confidence_below_threshold"
     alert = client.get("/alerts").json()[0]
     assert alert["mitre_tactic"] == "Impact"
 
@@ -161,6 +169,7 @@ def test_existing_alert_table_is_migrated_idempotently(client: TestClient) -> No
         "confidence",
         "severity",
         "alert_status",
+        "triage_reason",
         "mitre_tactic",
         "mitre_technique_id",
         "mitre_technique_name",

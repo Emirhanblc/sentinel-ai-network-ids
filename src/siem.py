@@ -30,6 +30,7 @@ def build_ecs_alert(
     predicted_class: str,
     severity: str,
     alert_status: str,
+    triage_reason: str,
     src_ip: str,
     src_port: int,
     dst_ip: str,
@@ -64,6 +65,7 @@ def build_ecs_alert(
             "confidence": round(float(confidence), 4),
             "threshold": float(threshold),
             "model_version": "v2.0",
+            "triage_reason": triage_reason,
         },
     }
 

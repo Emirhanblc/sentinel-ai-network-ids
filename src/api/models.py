@@ -43,6 +43,9 @@ class Alert(Base):
     alert_status: Mapped[str] = mapped_column(
         String(16), default="confirmed", server_default="confirmed", index=True
     )
+    triage_reason: Mapped[str] = mapped_column(
+        String(64), default="legacy_unclassified", server_default="legacy_unclassified"
+    )
     mitre_tactic: Mapped[str | None] = mapped_column(String(32), nullable=True)
     mitre_technique_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     mitre_technique_name: Mapped[str | None] = mapped_column(String(128), nullable=True)

@@ -30,6 +30,7 @@ class PredictionResponse(BaseModel):
     confidence: float
     severity: str
     alert_status: str
+    triage_reason: str
     mitre_tactic: str | None
     mitre_technique_id: str | None
     mitre_technique_name: str | None
@@ -66,6 +67,7 @@ class AlertResponse(BaseModel):
     confidence: float
     severity: str
     alert_status: str
+    triage_reason: str
     mitre_tactic: str | None
     mitre_technique_id: str | None
     mitre_technique_name: str | None

@@ -77,8 +77,8 @@ _PROFILE_VARIANTS: dict[str, tuple[dict[str, Any], ...]] = {
     ),
     "DDoS": (
         {},
-        {"src_ip": "198.51.100.41", "src_port": 41001, "packet_size": 1480, "send_rate": 750.0},
-        {"src_ip": "198.51.100.42", "src_port": 41002, "packet_size": 1440, "send_rate": 900.0},
+        {"src_port": 41001, "packet_size": 1480, "send_rate": 750.0},
+        {"src_port": 41002, "packet_size": 1440, "send_rate": 900.0},
     ),
     "Port Scan": (
         {},
@@ -158,7 +158,7 @@ def send_batch(api_url: str) -> None:
         print(
             f"{profile:<12} -> predicted={result['label']:<12} "
             f"confidence={confidence:.2%} mitre={mitre_id:<6} "
-            f"status={result['alert_status']}",
+            f"status={result['alert_status']} reason={result['triage_reason']}",
             flush=True,
         )
 
