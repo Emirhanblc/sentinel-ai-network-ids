@@ -1,1 +1,1 @@
-"""Sentinel karar servisi, özellik sözleşmesi ve paket dinleyicisi."""
+"""Sentinel decision service, capture, detection, and SIEM packages."""

@@ -16,7 +16,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
-from src.features import LABELS, MODEL_FEATURES
+from src.detection.features import LABELS, MODEL_FEATURES
 
 COLUMN_ALIASES = {
     "dst_port": ("destination port", "dst port", "dst_port"),

@@ -1,4 +1,4 @@
-from src.features import MODEL_FEATURES, model_frame
+from src.detection.features import MODEL_FEATURES, model_frame
 
 
 def test_model_frame_preserves_training_contract_and_coerces_values() -> None:

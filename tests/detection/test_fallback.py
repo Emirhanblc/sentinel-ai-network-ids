@@ -1,7 +1,7 @@
 import pytest
 
-from src.fallback_model import FallbackTrafficModel
-from src.features import model_frame
+from src.detection.fallback import FallbackTrafficModel
+from src.detection.features import model_frame
 
 
 @pytest.mark.parametrize(

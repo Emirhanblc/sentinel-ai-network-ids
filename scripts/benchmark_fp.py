@@ -26,12 +26,12 @@ from src.detection import (  # noqa: E402
     is_local_discovery,
     triage_prediction,
 )
-from src.fallback_model import FallbackTrafficModel  # noqa: E402
-from src.features import MODEL_FEATURES  # noqa: E402
+from src.detection.fallback import FallbackTrafficModel  # noqa: E402
+from src.detection.features import MODEL_FEATURES  # noqa: E402
 
-REAL_SAMPLE = ROOT / "data" / "real_benign_sample.jsonl"
-BUILTIN_SAMPLE = ROOT / "data" / "sample_benign_baseline.jsonl"
-REPORT_PATH = ROOT / "docs" / "fp_analysis_report.md"
+REAL_SAMPLE = ROOT / "data" / "samples" / "real_benign_sample.jsonl"
+BUILTIN_SAMPLE = ROOT / "data" / "samples" / "sample_benign_baseline.jsonl"
+REPORT_PATH = ROOT / "docs" / "reports" / "fp_analysis_report.md"
 MODEL_PATH = ROOT / "models" / "model.pkl"
 THRESHOLD = 0.80
 DEFAULT_MAX_SAMPLES = 3000

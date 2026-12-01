@@ -27,8 +27,8 @@ from src.detection import (
     prediction_confidence,
     triage_prediction,
 )
-from src.fallback_model import FallbackTrafficModel
-from src.features import model_frame
+from src.detection.fallback import FallbackTrafficModel
+from src.detection.features import model_frame
 from src.siem import append_jsonl, build_ecs_alert, dispatch_webhook
 
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/model.pkl"))

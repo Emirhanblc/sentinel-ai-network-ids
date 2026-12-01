@@ -2,7 +2,7 @@
 
 Generated reproducibly by `python scripts/benchmark_fp.py --evaluate`.
 
-- Benign dataset: `data/real_benign_sample.jsonl`
+- Benign dataset: `data/samples/real_benign_sample.jsonl`
 - Model: trained artifact `models/model.pkl`
 - Confidence threshold: 0.80
 

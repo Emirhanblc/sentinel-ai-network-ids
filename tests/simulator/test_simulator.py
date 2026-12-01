@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 from simulator import main as simulator
 from src.api.schemas import PacketFeatures
-from src.fallback_model import FallbackTrafficModel
-from src.features import model_frame
+from src.detection.fallback import FallbackTrafficModel
+from src.detection.features import model_frame
 
 
 def test_generated_payloads_validate_and_cover_all_profiles() -> None:

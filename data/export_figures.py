@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from src.features import LABELS
+from src.detection.features import LABELS
 
 BG = "#0B1220"
 SURFACE = "#121A2B"

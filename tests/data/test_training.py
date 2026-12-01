@@ -1,7 +1,7 @@
 import pandas as pd
 
 from data.train import map_label, train
-from src.features import LABELS, MODEL_FEATURES
+from src.detection.features import LABELS, MODEL_FEATURES
 
 
 def test_cicids_label_mapping() -> None:

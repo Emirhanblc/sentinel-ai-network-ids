@@ -159,7 +159,7 @@ Başlıca ortam değişkenleri:
 
 ### ECS uyumlu alarm örneği
 
-Aşağıdaki alan yapısı `src/siem.py` tarafından yazılan şemayla aynıdır; adresler dokümantasyon için özel ağ aralıklarındadır.
+Aşağıdaki alan yapısı `src/siem/ecs.py` tarafından yazılan şemayla aynıdır; adresler dokümantasyon için özel ağ aralıklarındadır.
 
 ```json
 {
@@ -207,7 +207,7 @@ Bu değerler canlı paket başarımı değildir. Eğitim tamamlanmış CICIDS201
 
 ### Before vs. After yanlış pozitif benchmark'ı
 
-[`docs/fp_analysis_report.md`](docs/fp_analysis_report.md) içindeki yeniden üretilebilir rapor (`python scripts/benchmark_fp.py --evaluate`) şu doğrulanmış sonucu içerir:
+[`docs/reports/fp_analysis_report.md`](docs/reports/fp_analysis_report.md) içindeki yeniden üretilebilir rapor (`python scripts/benchmark_fp.py --evaluate`) şu doğrulanmış sonucu içerir:
 
 | Metrik | Raw ML | Sentinel AI v2.0 Triage |
 | --- | ---: | ---: |
@@ -226,10 +226,10 @@ Bu küçük regresyon örneğinde ham model zaten sıfır doğrulanmış yanlı�
 
 ## Mühendislik Vaka Çalışması: False Positive Root Cause Analysis
 
-1. **Observation (Symptom)** — Canlı trafik kök neden çalışmasında izole outbound HTTP/80 CDN burst'ü ile mDNS (`UDP/5353`) ve SSDP (`UDP/1900`) yerel multicast keşfi, DDoS/anomali adayları için riskli örüntüler olarak belirlendi. Bu örnekler `data/sample_benign_baseline.jsonl` ve `tests/test_fp_regression.py` içinde yeniden üretilebilir. Güncel üç olaylık benchmark bunları doğrulanmış FP olarak saymamıştır.
+1. **Observation (Symptom)** — Canlı trafik kök neden çalışmasında izole outbound HTTP/80 CDN burst'ü ile mDNS (`UDP/5353`) ve SSDP (`UDP/1900`) yerel multicast keşfi, DDoS/anomali adayları için riskli örüntüler olarak belirlendi. Bu örnekler `data/samples/sample_benign_baseline.jsonl` ve `tests/detection/test_fp_regression.py` içinde yeniden üretilebilir. Güncel üç olaylık benchmark bunları doğrulanmış FP olarak saymamıştır.
 2. **Root Cause** — CICIDS2017 laboratuvar akış özetleri ile modern host trafiğinin dağılımı ve özellik semantiği aynı değildir. Ayrıca tek paketteki yüksek `send_rate`, zamansal teyit olmadan kısa CDN burst'ünü saldırı gibi gösterebilir.
 3. **Engineering Fix** — mDNS/SSDP için dar kapsamlı filtre olayları sessizce silmez; `suppressed_fp` ve açık `benign_local_multicast_noise` gerekçesi üretir. Güven eşiği düşük skoru `needs_review` durumuna indirger. DDoS için isabet sayısı, port taraması için farklı hedef port sayısı kayan pencerede teyit edilir.
-4. **Verification & Regression Lock** — Güncel raporda 3 benign olayda Raw ML ve v2.0 için `0/3` doğrulanmış FP (`0.00% FPR`) ve DDoS/Port Scan/Brute Force senaryolarının her birinde `%100.00` recall vardır. İzole HTTP burst'ü, mDNS/SSDP bastırma gerekçeleri, gerçek saldırı teyidi ve tracker reset davranışı [`tests/test_fp_regression.py`](tests/test_fp_regression.py) ile kilitlenmiş ve [GitHub Actions CI](.github/workflows/ci.yml) içinde çalıştırılmıştır.
+4. **Verification & Regression Lock** — Güncel raporda 3 benign olayda Raw ML ve v2.0 için `0/3` doğrulanmış FP (`0.00% FPR`) ve DDoS/Port Scan/Brute Force senaryolarının her birinde `%100.00` recall vardır. İzole HTTP burst'ü, mDNS/SSDP bastırma gerekçeleri, gerçek saldırı teyidi ve tracker reset davranışı [`tests/detection/test_fp_regression.py`](tests/detection/test_fp_regression.py) ile kilitlenmiş ve [GitHub Actions CI](.github/workflows/ci.yml) içinde çalıştırılmıştır.
 
 ## Bilinen Sınırlamalar ve Mühendislik Trade-off'ları
 
@@ -250,28 +250,38 @@ ruff check .
 pytest -v
 ```
 
-Mevcut suite **40 test** toplar. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) Ruff, `pytest -v`, false-positive benchmark ve Docker demo smoke testini; [`.github/workflows/linter.yml`](.github/workflows/linter.yml) bağımsız Ruff kontrolünü çalıştırır.
+Mevcut suite **40 test** toplar. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) Ruff, `pytest -v`, false-positive benchmark ve Docker demo smoke testini çalıştırır.
 
 ## Proje Yapısı
 
 ```text
 sentinel-ai-network-ids/
-├── .github/workflows/     # CI, test, benchmark ve lint iş akışları
+├── .github/workflows/     # CI: lint, test, benchmark ve Docker smoke
 ├── assets/                # Dashboard ve SOC ekran görüntüleri
-├── data/                  # CICIDS2017 indirme/eğitim kodu ve benign benchmark verisi
-├── docs/                  # Model kartı, FP raporu, kabul ve teknik dokümantasyon
+├── data/
+│   ├── samples/           # Anonim benign benchmark kayıtları
+│   ├── download_dataset.py
+│   ├── train.py
+│   └── export_figures.py
+├── docs/
+│   ├── figures/           # Karışıklık matrisi
+│   ├── reports/           # FP benchmark raporu
+│   ├── outreach/          # Yayın taslakları
+│   ├── model_card.md
+│   ├── label_mapping.md
+│   └── acceptance.md
 ├── logs/                  # Çalışma zamanında üretilen ECS JSONL
 ├── models/                # metrics.json; yerel model.pkl Git dışında tutulur
-├── scripts/               # False-positive benchmark/capture aracı
+├── scripts/               # False-positive benchmark ve capture aracı
 ├── simulator/             # Docker demo trafik üreticisi
 ├── src/
-│   ├── api/               # FastAPI, Pydantic ve SQLAlchemy katmanı
-│   ├── detection.py       # ATT&CK enrichment ve stateful triyaj
-│   ├── siem.py            # ECS JSONL ve webhook çıkışı
-│   └── sniffer.py         # Scapy canlı host yakalama
-├── tests/                 # API, SIEM, model, simulator ve FP regresyon testleri
+│   ├── api/               # FastAPI, Pydantic ve SQLAlchemy
+│   ├── capture/           # Scapy dinleyici; CLI: python -m src.sniffer
+│   ├── detection/         # Özellik sözleşmesi, fallback model ve triyaj
+│   └── siem/              # ECS JSONL ve webhook
+├── tests/                 # api, capture, detection, siem, data, simulator, ui
 ├── ui/                    # PyQt5 canlı SOC paneli
-├── docker-compose.yml     # PostgreSQL, API ve demo profili
+├── docker-compose.yml
 ├── Dockerfile
 └── .env.example
 ```
