@@ -2,10 +2,10 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 
 from src.api.database import Base, SessionLocal, engine
-from src.api.main import app
+from src.api.main import app, migrate_existing_database
 from src.api.models import Traffic
 
 
@@ -15,6 +15,17 @@ class DummyModel:
 
     def predict(self, frame):
         return [self.label]
+
+
+class ProbabilisticModel(DummyModel):
+    classes_ = ["DDoS", "Port Scan", "Temiz"]
+
+    def __init__(self, label: str, probabilities: list[float]) -> None:
+        super().__init__(label)
+        self.probabilities = probabilities
+
+    def predict_proba(self, frame):
+        return [self.probabilities]
 
 
 @pytest.fixture()
@@ -64,8 +75,27 @@ def test_threat_creates_traffic_and_alert(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["verdict"] == "Tehdit"
+    assert response.json()["confidence"] == 1.0
+    assert response.json()["severity"] == "medium"
+    assert response.json()["alert_status"] == "confirmed"
+    assert response.json()["mitre_technique_id"] == "T1046"
     assert len(client.get("/traffic").json()) == 1
     assert len(client.get("/alerts").json()) == 1
+    exported = client.get("/siem/export").json()
+    assert exported[0]["event"]["action"] == "Port Scan"
+    assert exported[0]["network"]["transport"] == "tcp"
+
+
+def test_low_confidence_threat_needs_review(client: TestClient) -> None:
+    app.state.model = ProbabilisticModel("DDoS", [0.72, 0.08, 0.20])
+    response = client.post("/predict", json=packet())
+
+    assert response.status_code == 200
+    assert response.json()["confidence"] == 0.72
+    assert response.json()["severity"] == "low"
+    assert response.json()["alert_status"] == "needs_review"
+    alert = client.get("/alerts").json()[0]
+    assert alert["mitre_tactic"] == "Impact"
 
 
 def test_metrics_returns_training_report(client: TestClient, tmp_path, monkeypatch) -> None:
@@ -93,3 +123,36 @@ def test_clean_filter_and_limit_validation(client: TestClient) -> None:
     assert rows.status_code == 200 and len(rows.json()) == 1
     assert client.get("/traffic?limit=501").status_code == 422
     assert client.get("/alerts").json() == []
+
+
+def test_existing_alert_table_is_migrated_idempotently(client: TestClient) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE alerts"))
+        connection.execute(
+            text(
+                """
+                CREATE TABLE alerts (
+                    id INTEGER PRIMARY KEY,
+                    traffic_id INTEGER NOT NULL,
+                    captured_at DATETIME NOT NULL,
+                    label VARCHAR(32) NOT NULL,
+                    src_ip VARCHAR(45) NOT NULL,
+                    dst_ip VARCHAR(45) NOT NULL,
+                    dst_port INTEGER NOT NULL
+                )
+                """
+            )
+        )
+
+    migrate_existing_database()
+    migrate_existing_database()
+
+    columns = {column["name"] for column in inspect(engine).get_columns("alerts")}
+    assert {
+        "confidence",
+        "severity",
+        "alert_status",
+        "mitre_tactic",
+        "mitre_technique_id",
+        "mitre_technique_name",
+    } <= columns

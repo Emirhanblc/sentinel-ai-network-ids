@@ -75,6 +75,7 @@ Desktop.ini
 
 # Günlükler ve kısmi indirmeler
 *.log
+logs/*.jsonl
 *.part
 
 # Proje artefaktları — eğitilmiş model Git'e girmez, metrik JSON'u girer

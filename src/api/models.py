@@ -38,3 +38,11 @@ class Alert(Base):
     src_ip: Mapped[str] = mapped_column(String(45))
     dst_ip: Mapped[str] = mapped_column(String(45))
     dst_port: Mapped[int] = mapped_column(Integer)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0, server_default="1.0")
+    severity: Mapped[str] = mapped_column(String(16), default="medium", server_default="medium")
+    alert_status: Mapped[str] = mapped_column(
+        String(16), default="confirmed", server_default="confirmed", index=True
+    )
+    mitre_tactic: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    mitre_technique_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    mitre_technique_name: Mapped[str | None] = mapped_column(String(128), nullable=True)

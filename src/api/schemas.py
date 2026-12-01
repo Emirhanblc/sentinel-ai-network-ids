@@ -25,8 +25,14 @@ class PacketFeatures(BaseModel):
 
 class PredictionResponse(BaseModel):
     verdict: Literal["Temiz", "Tehdit"]
-    label: Literal["Temiz", "DDoS", "Brute Force", "Port Scan"]
+    label: str
     id: int
+    confidence: float
+    severity: str
+    alert_status: str
+    mitre_tactic: str | None
+    mitre_technique_id: str | None
+    mitre_technique_name: str | None
 
 
 class TrafficResponse(BaseModel):
@@ -57,3 +63,9 @@ class AlertResponse(BaseModel):
     src_ip: str
     dst_ip: str
     dst_port: int
+    confidence: float
+    severity: str
+    alert_status: str
+    mitre_tactic: str | None
+    mitre_technique_id: str | None
+    mitre_technique_name: str | None

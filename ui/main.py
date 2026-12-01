@@ -23,6 +23,9 @@ from PyQt5.QtWidgets import (
 
 from .theme import (
     MUTED,
+    REVIEW,
+    REVIEW_BG,
+    REVIEW_NEW,
     SAFE,
     SAFE_BG,
     SAFE_NEW,
@@ -163,16 +166,20 @@ class Dashboard(QMainWindow):
         )
         self.alerts_panel = StreamPanel(
             "Aktif tehditler",
-            ["Zaman", "Sınıf", "Kaynak IP", "Hedef IP", "Hedef port"],
+            ["Zaman", "Sınıf", "Önem", "Güven", "MITRE", "Kaynak IP", "Hedef IP", "Hedef port"],
             THREAT,
             "Henüz tehdit tespit edilmedi",
         )
         self.traffic = self.traffic_panel.table
         self.alerts = self.alerts_panel.table
         restore_column_widths(self.traffic, {0: 96, 1: 102, 3: 84}, stretch=2)
-        restore_column_widths(self.alerts, {0: 96, 1: 128, 4: 92}, stretch=3)
-        streams.addWidget(self.traffic_panel, 3)
-        streams.addWidget(self.alerts_panel, 2)
+        restore_column_widths(
+            self.alerts,
+            {0: 86, 1: 112, 2: 72, 3: 68, 4: 70, 7: 82},
+            stretch=5,
+        )
+        streams.addWidget(self.traffic_panel, 2)
+        streams.addWidget(self.alerts_panel, 3)
         return streams
 
     def _load_demo(self) -> None:
@@ -299,10 +306,20 @@ class Dashboard(QMainWindow):
         filled = []
         for row in rows:
             fresh = int(row["id"]) in new_ids
-            background = THREAT_NEW if fresh else THREAT_BG
+            needs_review = row.get("alert_status") == "needs_review"
+            if needs_review:
+                background = REVIEW_NEW if fresh else REVIEW_BG
+                row_color = REVIEW
+            else:
+                background = THREAT_NEW if fresh else THREAT_BG
+                row_color = THREAT
             clock, tooltip = format_clock(row["captured_at"])
             label = str(row["label"])
-            color = label_color(label, THREAT)
+            color = label_color(label, row_color)
+            try:
+                confidence = f"{float(row.get('confidence', 1.0)):.1%}"
+            except (TypeError, ValueError):
+                confidence = "—"
             filled.append(
                 [
                     make_item(clock, background, tooltip),
@@ -310,9 +327,22 @@ class Dashboard(QMainWindow):
                         make_item("", background),
                         make_badge(label, color, background),
                     ),
+                    make_item(str(row.get("severity", "medium")), background, color=row_color),
+                    make_item(confidence, background, color=row_color),
+                    make_item(
+                        str(row.get("mitre_technique_id") or "—"),
+                        background,
+                        monospace=True,
+                        color=row_color,
+                    ),
                     make_item(str(row["src_ip"]), background, monospace=True),
                     make_item(str(row["dst_ip"]), background, monospace=True),
-                    make_item(str(row["dst_port"]), background, color=MUTED, align=Qt.AlignVCenter | Qt.AlignRight),
+                    make_item(
+                        str(row["dst_port"]),
+                        background,
+                        color=MUTED,
+                        align=Qt.AlignVCenter | Qt.AlignRight,
+                    ),
                 ]
             )
         fill_table(self.alerts, filled)
