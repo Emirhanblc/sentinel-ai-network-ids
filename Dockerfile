@@ -7,9 +7,11 @@ WORKDIR /app
 COPY requirements-api.txt .
 RUN pip install --no-cache-dir -r requirements-api.txt
 COPY src src
+COPY simulator simulator
 COPY models/metrics.json models/metrics.json
+COPY docker-entrypoint.py /usr/local/bin/docker-entrypoint.py
 
 RUN useradd --create-home ids
-USER ids
 EXPOSE 8000
+ENTRYPOINT ["python", "/usr/local/bin/docker-entrypoint.py"]
 CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

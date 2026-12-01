@@ -24,6 +24,7 @@ from src.detection import (
     prediction_confidence,
     triage_prediction,
 )
+from src.fallback_model import FallbackTrafficModel
 from src.features import model_frame
 from src.siem import append_jsonl, build_ecs_alert, dispatch_webhook
 
@@ -91,11 +92,17 @@ def migrate_existing_database() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.model = None
+    app.state.model_mode = "unavailable"
     app.state.model_error = None
     try:
         app.state.model = joblib.load(MODEL_PATH)
+        app.state.model_mode = "trained"
     except Exception as exc:
-        app.state.model_error = f"{type(exc).__name__}: model yüklenemedi"
+        app.state.model = FallbackTrafficModel()
+        app.state.model_mode = "fallback"
+        app.state.model_error = (
+            f"{type(exc).__name__}: eğitilmiş model yüklenemedi; demo modeli kullanılıyor"
+        )
     try:
         Base.metadata.create_all(engine)
         migrate_existing_database()
@@ -127,7 +134,7 @@ def health() -> dict[str, object]:
     return {
         "status": "ready" if model_ok and db_ok else "not_ready",
         "ready": model_ok and db_ok,
-        "model": "loaded" if model_ok else "not_loaded",
+        "model": app.state.model_mode if model_ok else "unavailable",
         "database": "reachable" if db_ok else "unreachable",
         "detail": app.state.model_error,
     }

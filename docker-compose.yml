@@ -15,6 +15,7 @@ services:
     restart: unless-stopped
 
   api:
+    image: sentinel-ids-api:local
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ids}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-ids}
@@ -37,6 +38,18 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+  simulator:
+    image: sentinel-ids-api:local
+    profiles: ["demo"]
+    command: ["python", "-m", "simulator.main"]
+    environment:
+      IDS_API_URL: http://api:8000
+      SIMULATION_MODE: ${SIMULATION_MODE:-continuous}
+      SIMULATION_INTERVAL: ${SIMULATION_INTERVAL:-1.5}
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   postgres_data:

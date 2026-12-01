@@ -9,8 +9,7 @@ import urllib.request
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from time import sleep
-from time import time
+from time import sleep, time
 from typing import Callable
 
 from scapy.all import IP, TCP, UDP, conf, sniff

@@ -1,4 +1,7 @@
+import json
+import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,6 +35,7 @@ class ProbabilisticModel(DummyModel):
 def client() -> Iterator[TestClient]:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    Path(os.environ["SIEM_LOG_PATH"]).unlink(missing_ok=True)
     with TestClient(app) as test_client:
         yield test_client
 
@@ -51,10 +55,11 @@ def packet() -> dict[str, object]:
     }
 
 
-def test_health_reports_missing_model(client: TestClient) -> None:
+def test_health_uses_fallback_when_trained_model_is_missing(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["ready"] is False
+    assert response.json()["ready"] is True
+    assert response.json()["model"] == "fallback"
     assert response.json()["database"] == "reachable"
 
 
@@ -84,6 +89,10 @@ def test_threat_creates_traffic_and_alert(client: TestClient) -> None:
     exported = client.get("/siem/export").json()
     assert exported[0]["event"]["action"] == "Port Scan"
     assert exported[0]["network"]["transport"] == "tcp"
+    lines = Path(os.environ["SIEM_LOG_PATH"]).read_text(encoding="utf-8").splitlines()
+    written = json.loads(lines[-1])
+    assert written["event"]["kind"] == "alert"
+    assert written["threat"]["technique"]["id"] == "T1046"
 
 
 def test_low_confidence_threat_needs_review(client: TestClient) -> None:

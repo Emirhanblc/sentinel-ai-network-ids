@@ -1,4 +1,8 @@
-from scapy.all import ICMP, IP, TCP, UDP
+import pytest
+
+pytest.importorskip("scapy", reason="packet-capture dependency is optional in headless CI")
+
+from scapy.all import ICMP, IP, TCP, UDP  # noqa: E402
 
 from src.sniffer import PacketRateTracker, TrafficCounters, build_handler, extract_features
 
